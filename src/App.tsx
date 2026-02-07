@@ -217,6 +217,16 @@ function App() {
                       } 
                     />
                     <Route 
+                      path="/hospitals" 
+                      element={
+                        <ProtectedRoute allowedRoles={['hospital', 'admin']}>
+                          <Layout>
+                            <HospitalLocations />
+                          </Layout>
+                        </ProtectedRoute>
+                      } 
+                    />
+                    <Route 
                       path="/tracking" 
                       element={
                         <ProtectedRoute>
