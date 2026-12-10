@@ -160,7 +160,7 @@ export const useEnhancedMaintenance = () => {
 
   const updateMaintenance = async (
     maintenanceId: string, 
-    updates: Partial<EnhancedMaintenance>
+    updates: Partial<Omit<EnhancedMaintenance, 'equipment'>>
   ) => {
     try {
       const updateData = {

@@ -309,7 +309,12 @@ async function setupUserAccount(user: User, profile: any, role: string): Promise
 
   if (!isGoogleUser || !profile?.id) return;
 
-  const updates: Record<string, any> = {
+  const updates: {
+    updated_at: string;
+    role?: string;
+    full_name?: string;
+    logo_url?: string;
+  } = {
     updated_at: new Date().toISOString(),
   };
 

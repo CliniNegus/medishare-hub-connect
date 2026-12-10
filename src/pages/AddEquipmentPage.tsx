@@ -47,7 +47,6 @@ const AddEquipmentPage = () => {
         condition: values.condition,
         manufacturer: values.manufacturer,
         model: values.model,
-        year_manufactured: values.year_manufactured,
         serial_number: values.serial_number || null,
         specs: values.specs,
         image_url: imageUrl,

@@ -170,14 +170,12 @@ export function useAdminSupportTickets(): AdminSupportTicketsState {
   // Update ticket status
   const updateStatus = useMutation({
     mutationFn: async (data: { ticketId: string; status: SupportStatus }) => {
-      const updateData: Record<string, unknown> = { status: data.status };
-      if (data.status === 'resolved') {
-        updateData.resolved_at = new Date().toISOString();
-      }
-
       const { error } = await supabase
         .from('support_requests')
-        .update(updateData)
+        .update({
+          status: data.status,
+          ...(data.status === 'resolved' ? { resolved_at: new Date().toISOString() } : {}),
+        })
         .eq('id', data.ticketId);
 
       if (error) throw error;
