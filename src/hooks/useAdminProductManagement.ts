@@ -1,7 +1,8 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 export type VisibilityStatus = 'hidden' | 'visible_all' | 'visible_hospitals' | 'visible_investors';
 
@@ -20,7 +21,7 @@ interface Product {
   sku?: string;
   tags?: string[];
   weight?: number;
-  dimensions?: any;
+  dimensions?: Json;
   has_variants?: boolean;
   base_price?: number;
   created_at: string;
@@ -31,6 +32,8 @@ interface Product {
 }
 
 interface ProductVariant {
+  id?: string;
+  is_active?: boolean;
   dimension_name: string;
   dimension_value: string;
   price: number;
@@ -50,17 +53,20 @@ interface ProductFormValues {
   sku?: string;
   tags?: string[];
   weight?: number;
-  dimensions?: any;
+  dimensions?: Json;
   has_variants?: boolean;
   variants?: ProductVariant[];
 }
+
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 export const useAdminProductManagement = () => {
   const { toast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
       const { data, error } = await supabase
@@ -71,23 +77,24 @@ export const useAdminProductManagement = () => {
       if (error) throw error;
       
       setProducts(data || []);
-    } catch (error: any) {
-      console.error('Error fetching products:', error.message);
+    } catch (error: unknown) {
+      console.error('Error fetching products:', getErrorMessage(error));
       toast({
         title: "Failed to load products",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   const handleSubmit = async (values: ProductFormValues) => {
     try {
       setLoading(true);
       
       const productData = {
+        visibility_status: 'hidden' as const,
         name: values.name,
         description: values.description,
         category: values.category,
@@ -141,13 +148,14 @@ export const useAdminProductManagement = () => {
       });
       
       await fetchProducts();
-    } catch (error: any) {
-      console.error('Error saving product:', error.message);
+    } catch (error: unknown) {
+      console.error('Error saving product:', getErrorMessage(error));
       toast({
         title: "Failed to save product",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
+      throw error;
     } finally {
       setLoading(false);
     }
@@ -183,45 +191,54 @@ export const useAdminProductManagement = () => {
         
       if (productError) throw productError;
 
-      // Delete existing variants
-      await supabase
+      // Preserve existing variant IDs and do not remove variants unless explicitly
+      // removed from the editor. Upsert first, then delete only removed IDs.
+      const { data: existingVariants, error: existingError } = await supabase
         .from('product_variants')
-        .delete()
+        .select('id')
         .eq('product_id', productId);
+      if (existingError) throw existingError;
 
-      // If product has variants, insert new ones
-      if (values.has_variants && values.variants && values.variants.length > 0) {
+      if (values.has_variants && values.variants?.length) {
         const variantData = values.variants.map(variant => ({
+          ...(variant.id ? { id: variant.id } : {}),
           product_id: productId,
           dimension_name: variant.dimension_name,
           dimension_value: variant.dimension_value,
           price: variant.price,
           stock_quantity: variant.stock_quantity,
-          is_active: true,
-          created_at: new Date().toISOString(),
+          is_active: variant.is_active ?? true,
           updated_at: new Date().toISOString(),
         }));
-
         const { error: variantError } = await supabase
           .from('product_variants')
-          .insert(variantData);
-
+          .upsert(variantData, { onConflict: 'id' });
         if (variantError) throw variantError;
       }
-      
+      const retainedIds = new Set((values.has_variants ? values.variants : [])?.map(v => v.id).filter(Boolean));
+      const removedIds = (existingVariants || []).map(v => v.id).filter(id => !retainedIds.has(id));
+      if (removedIds.length) {
+        const { error: deleteError } = await supabase
+          .from('product_variants')
+          .delete()
+          .in('id', removedIds);
+        if (deleteError) throw deleteError;
+      }
+
       toast({
         title: "Product updated",
         description: `${values.name} has been updated successfully`,
       });
       
       await fetchProducts();
-    } catch (error: any) {
-      console.error('Error updating product:', error.message);
+    } catch (error: unknown) {
+      console.error('Error updating product:', getErrorMessage(error));
       toast({
         title: "Failed to update product",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
+      throw error;
     } finally {
       setLoading(false);
     }
@@ -252,21 +269,22 @@ export const useAdminProductManagement = () => {
       });
       
       await fetchProducts();
-    } catch (error: any) {
-      console.error('Error deleting product:', error.message);
+    } catch (error: unknown) {
+      console.error('Error deleting product:', getErrorMessage(error));
       toast({
         title: "Failed to delete product",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
+      throw error;
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
+    void fetchProducts();
+  }, [fetchProducts]);
 
   return {
     products,

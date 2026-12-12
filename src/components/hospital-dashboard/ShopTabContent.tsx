@@ -17,7 +17,7 @@ const ShopTabContent: React.FC = () => {
   const { totalItems, setIsOpen } = useCart();
   
   // Fetch categories using the hook
-  const { uniqueCategories } = useProducts();
+  const { uniqueCategories, categoryCounts } = useProducts();
 
   return (
     <div className="w-full space-y-6">
@@ -38,6 +38,7 @@ const ShopTabContent: React.FC = () => {
       <CategoryNavigation
         selectedCategory={category}
         onCategoryChange={setCategory}
+        categoryCounts={categoryCounts}
       />
       
       <ShopFilters

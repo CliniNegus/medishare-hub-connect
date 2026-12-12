@@ -66,7 +66,11 @@ const TrendingProducts = () => {
   }
 
   if (products.length === 0) {
-    return null;
+    return (
+      <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">
+        No featured products are available in the live catalogue at the moment.
+      </div>
+    );
   }
 
   const visibleProducts = products.slice(currentIndex, currentIndex + 4);
@@ -80,7 +84,7 @@ const TrendingProducts = () => {
           </div>
           <div>
             <h3 className="text-xl font-bold text-gray-900">Trending Products</h3>
-            <p className="text-sm text-gray-600">Most popular items this week</p>
+            <p className="text-sm text-gray-600">Featured items from our current catalogue</p>
           </div>
         </div>
         

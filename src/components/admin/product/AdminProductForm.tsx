@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,6 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ProductVariantsSection } from './ProductVariantsSection';
+import { ADMIN_PRODUCT_CATEGORIES } from '@/lib/product-categories';
+import { useProductImageUpload } from '@/hooks/useProductImageUpload';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 
 const productSchema = z.object({
   name: z.string().min(1, "Product name is required"),
@@ -29,6 +33,8 @@ const productSchema = z.object({
 type ProductFormValues = z.infer<typeof productSchema>;
 
 interface ProductVariant {
+  id?: string;
+  is_active?: boolean;
   dimension_name: string;
   dimension_value: string;
   price: number;
@@ -37,25 +43,50 @@ interface ProductVariant {
 
 interface AdminProductFormProps {
   onSubmit: (values: ProductFormValues & { variants?: ProductVariant[] }) => Promise<void>;
-  initialValues?: Partial<ProductFormValues>;
+  initialValues?: Partial<ProductFormValues> & { id?: string };
   isLoading: boolean;
   onCancel?: () => void;
 }
 
-const categories = [
-  "Surgical Instruments",
-  "Diagnostic Equipment", 
-  "Disposables",
-  "Laboratory Equipment",
-  "Patient Monitoring",
-  "Emergency Equipment",
-  "Rehabilitation Equipment",
-  "Other"
-];
-
 export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel }: AdminProductFormProps) => {
   const [variants, setVariants] = useState<ProductVariant[]>([]);
-  const [hasVariants, setHasVariants] = useState(false);
+  const [hasVariants, setHasVariants] = useState(Boolean(initialValues?.has_variants));
+  const { uploading, uploadImage } = useProductImageUpload();
+  const { user } = useAuth();
+  const [loadingVariants, setLoadingVariants] = useState(false);
+  const [variantLoadError, setVariantLoadError] = useState(false);
+
+  // Preserve existing variant IDs when editing; otherwise editing an unrelated
+  // product detail would silently delete and recreate every variant.
+  useEffect(() => {
+    const productId = initialValues?.id;
+    if (!productId || !initialValues?.has_variants) return;
+    let cancelled = false;
+    const load = async () => {
+      setLoadingVariants(true);
+      setVariantLoadError(false);
+      const { data, error } = await supabase
+        .from('product_variants')
+        .select('id,dimension_name,dimension_value,price,stock_quantity,is_active')
+        .eq('product_id', productId);
+      if (!cancelled) {
+        if (error) {
+          console.error('Failed to load product variants:', error);
+          setVariantLoadError(true);
+        } else {
+          if (!data || data.length === 0) {
+            // Do not silently overwrite an existing variant-enabled product.
+            setVariantLoadError(true);
+          } else {
+            setVariants(data);
+          }
+        }
+        setLoadingVariants(false);
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [initialValues?.id, initialValues?.has_variants]);
 
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -77,6 +108,7 @@ export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel 
   });
 
   const handleFormSubmit = async (values: ProductFormValues) => {
+    if (uploading || loadingVariants || variantLoadError) return;
     try {
       const submitData = {
         ...values,
@@ -87,7 +119,7 @@ export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel 
       form.reset();
       setVariants([]);
       setHasVariants(false);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Form submission error:", error);
     }
   };
@@ -116,14 +148,14 @@ export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel 
             render={({ field }) => (
               <FormItem>
                 <FormLabel className="text-[#333333]">Category</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <Select onValueChange={field.onChange} value={field.value || undefined}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {categories.map((category) => (
+                    {ADMIN_PRODUCT_CATEGORIES.map((category) => (
                       <SelectItem key={category} value={category}>
                         {category}
                       </SelectItem>
@@ -261,6 +293,28 @@ export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel 
           )}
         />
 
+        <div className="space-y-2">
+          <FormLabel className="text-[#333333]">Or upload a product photo (JPG, PNG, WebP, max 5 MB)</FormLabel>
+          <Input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={uploading || isLoading}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file || !user?.id) return;
+              const url = await uploadImage(file, user.id);
+              if (url) form.setValue('image_url', url, { shouldValidate: true, shouldDirty: true });
+              event.target.value = '';
+            }}
+          />
+          {uploading && <p className="text-sm text-muted-foreground">Uploading photo...</p>}
+          {!user && <p className="text-sm text-destructive">Sign in as an authorized product administrator to upload images.</p>}
+        </div>
+
+        <p className="text-sm text-muted-foreground">
+          New products are saved hidden by default. You can save a draft with zero price or stock,
+          but publish only after confirming pricing, product specifications and availability using the admin visibility controls.
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="flex flex-row items-center justify-between rounded-lg border p-4">
             <div className="space-y-0.5">
@@ -318,6 +372,11 @@ export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel 
           />
         </div>
 
+        {variantLoadError && (
+          <p role="alert" className="text-sm text-destructive">
+            Existing product variants could not be loaded. Saving is disabled to avoid losing variants.
+          </p>
+        )}
         {/* Product Variants Section */}
         {hasVariants && (
           <ProductVariantsSection
@@ -333,14 +392,14 @@ export const AdminProductForm = ({ onSubmit, initialValues, isLoading, onCancel 
               type="button"
               variant="outline"
               onClick={onCancel}
-              disabled={isLoading}
+              disabled={isLoading || uploading || loadingVariants || variantLoadError}
             >
               Cancel
             </Button>
           )}
           <Button 
             type="submit" 
-            disabled={isLoading}
+            disabled={isLoading || uploading || loadingVariants || variantLoadError}
             className="bg-[#E02020] hover:bg-[#c01010] text-white"
           >
             {isLoading ? "Saving..." : "Add Product"}

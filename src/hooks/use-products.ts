@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react';
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from '@/contexts/AuthContext';
+import { countProductsByCategory } from '@/lib/product-categories';
+import type { Json } from '@/integrations/supabase/types';
 
 export type VisibilityStatus = 'hidden' | 'visible_all' | 'visible_hospitals' | 'visible_investors';
 
@@ -19,7 +21,7 @@ export interface Product {
   is_disposable: boolean | null;
   is_featured: boolean | null;
   weight: number | null;
-  dimensions: any | null;
+  dimensions: Json | null;
   rating: number | null;
   tags: string[] | null;
   visibility_status?: string | null;
@@ -40,32 +42,60 @@ export const useProducts = (options?: ProductFilterOptions) => {
   const [error, setError] = useState<Error | null>(null);
   const [totalCount, setTotalCount] = useState(0);
   const [uniqueCategories, setUniqueCategories] = useState<string[]>(['all']);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
 
-  // Fetch unique categories
+  const primaryRole = userRoles.primaryRole;
+  const isAdmin = userRoles.isAdmin;
+
+  // Build visibility predicates directly on each typed Supabase query. This
+  // avoids an untyped query wrapper and uses identical predicates for counts
+  // and the product grid. Database RLS remains the authorization boundary.
+  // Counts are computed from actual, viewer-accessible rows, not demo data.
+  // Retrieve pages to avoid the default PostgREST 1000-row response limit.
   useEffect(() => {
+    let cancelled = false;
     const fetchCategories = async () => {
       try {
-        const { data, error } = await supabase
-          .from('products')
-          .select('category')
-          .not('category', 'is', null);
-        
-        if (error) throw error;
-        
-        if (data) {
-          const categories = [...new Set(data.map(item => item.category).filter(Boolean))];
-          setUniqueCategories(['all', ...categories]);
+        const rows: Array<{ category: string | null }> = [];
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+          let categoryQuery = supabase.from('products').select('category');
+          if (!isAdmin) {
+            if (primaryRole === 'manufacturer' && user?.id) {
+              categoryQuery = categoryQuery.or(`manufacturer_id.eq.${user.id},visibility_status.eq.visible_all`);
+            } else if (primaryRole === 'hospital') {
+              categoryQuery = categoryQuery.in('visibility_status', ['visible_all', 'visible_hospitals']);
+            } else if (primaryRole === 'investor') {
+              categoryQuery = categoryQuery.in('visibility_status', ['visible_all', 'visible_investors']);
+            } else {
+              categoryQuery = categoryQuery.eq('visibility_status', 'visible_all');
+            }
+          }
+          const { data, error } = await categoryQuery.range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          rows.push(...(data || []));
+          if (!data || data.length < pageSize) break;
         }
+        if (cancelled) return;
+        const counts = countProductsByCategory(rows);
+        setCategoryCounts(counts);
+        setUniqueCategories(['all', ...Object.keys(counts).sort()]);
       } catch (err) {
-        console.error('Error fetching categories:', err);
+        if (!cancelled) {
+          console.error('Error fetching product categories:', err);
+          setCategoryCounts({});
+          setUniqueCategories(['all']);
+        }
       }
     };
-
-    fetchCategories();
-  }, []);
+    void fetchCategories();
+    return () => { cancelled = true; };
+  }, [user?.id, primaryRole, isAdmin]);
 
   // Fetch products with filters
   useEffect(() => {
+    let cancelled = false;
+    setProducts([]);
     const fetchProducts = async () => {
       try {
         setLoading(true);
@@ -74,26 +104,18 @@ export const useProducts = (options?: ProductFilterOptions) => {
           .from('products')
           .select('*', { count: 'exact' });
         
-        // Apply visibility filter based on user role
-        // Admins see everything, manufacturers see their own, others see based on visibility
-        const primaryRole = userRoles.primaryRole;
-        
-        if (!userRoles.isAdmin) {
+        if (!isAdmin) {
           if (primaryRole === 'manufacturer' && user?.id) {
-            // Manufacturers can see all their own products plus visible products
-            query = query.or(`manufacturer_id.eq.${user.id},visibility_status.eq.visible_all,visibility_status.eq.visible_hospitals,visibility_status.eq.visible_investors`);
+            query = query.or(`manufacturer_id.eq.${user.id},visibility_status.eq.visible_all`);
           } else if (primaryRole === 'hospital') {
-            // Hospitals see visible_all and visible_hospitals
             query = query.in('visibility_status', ['visible_all', 'visible_hospitals']);
           } else if (primaryRole === 'investor') {
-            // Investors see visible_all and visible_investors
             query = query.in('visibility_status', ['visible_all', 'visible_investors']);
           } else {
-            // Public users only see visible_all
             query = query.eq('visibility_status', 'visible_all');
           }
         }
-        
+
         // Apply category filter
         if (options?.category && options.category !== 'all') {
           query = query.eq('category', options.category);
@@ -147,24 +169,33 @@ export const useProducts = (options?: ProductFilterOptions) => {
         
         if (error) throw error;
         
-        setProducts(data || []);
-        setTotalCount(count || 0);
+        if (!cancelled) {
+          setProducts(data || []);
+          setTotalCount(count || 0);
+          setError(null);
+        }
       } catch (err) {
         console.error('Error fetching products:', err);
-        setError(err instanceof Error ? err : new Error('Failed to fetch products'));
+        if (!cancelled) {
+          setProducts([]);
+          setTotalCount(0);
+          setError(err instanceof Error ? err : new Error('Failed to fetch products'));
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchProducts();
-  }, [options?.category, options?.featured, options?.searchTerm, options?.productType, options?.sortBy, user?.id, userRoles]);
+    void fetchProducts();
+    return () => { cancelled = true; };
+  }, [options?.category, options?.featured, options?.searchTerm, options?.productType, options?.sortBy, user?.id, primaryRole, isAdmin]);
 
   return { 
     products, 
     loading, 
     error, 
     totalCount,
-    uniqueCategories
+    uniqueCategories,
+    categoryCounts
   };
 };

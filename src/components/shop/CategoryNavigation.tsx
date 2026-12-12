@@ -1,27 +1,32 @@
 import React, { useState } from 'react';
 import { ChevronDown, Stethoscope, Package, Wrench, Monitor, Eye, Bandage, Scissors, Shield, Grid3x3 } from 'lucide-react';
+import { DEVICE_CATEGORIES, DISPOSABLE_CATEGORIES, displayCategory } from '@/lib/product-categories';
 import { cn } from '@/lib/utils';
 
 interface CategoryNavigationProps {
   selectedCategory: string;
   onCategoryChange: (category: string) => void;
+  categoryCounts: Record<string, number>;
 }
 
-const MEDICAL_DEVICES = [
-  { name: 'Wound Care Machines', icon: Bandage, count: 12 },
-  { name: 'Surgical Machines', icon: Scissors, count: 8 },
-  { name: 'Therapeutic Machines', icon: Stethoscope, count: 15 },
-  { name: 'Theatre Machines', icon: Monitor, count: 6 },
-  { name: 'Endoscopy & Minimally Invasive Systems', icon: Eye, count: 4 }
-];
+const icons: Record<string, typeof Bandage> = {
+  'Wound Care Machines': Bandage,
+  'Surgical Machines': Scissors,
+  'Therapeutic Machines': Stethoscope,
+  'Theatre Machines': Monitor,
+  'Endoscopy & Minimally Invasive Systems': Eye,
+  'Diagnostic Equipment': Monitor,
+  'Wound Care Dressings': Bandage,
+  'Wound Care Consumables': Package,
+  'Surgical Disposables': Scissors,
+  'Orthopedic & Trauma Support Disposables': Shield,
+  Disposables: Package,
+};
 
-const MEDICAL_DISPOSABLES = [
-  { name: 'Wound Care Dressings', icon: Bandage, count: 24 },
-  { name: 'Surgical Disposables', icon: Scissors, count: 18 },
-  { name: 'Orthopedic & Trauma Support Disposables', icon: Shield, count: 9 }
-];
+const MEDICAL_DEVICES = DEVICE_CATEGORIES.map(name => ({ name, icon: icons[name] }));
+const MEDICAL_DISPOSABLES = DISPOSABLE_CATEGORIES.map(name => ({ name, icon: icons[name] }));
 
-const CategoryNavigation = ({ selectedCategory, onCategoryChange }: CategoryNavigationProps) => {
+const CategoryNavigation = ({ selectedCategory, onCategoryChange, categoryCounts }: CategoryNavigationProps) => {
   const [activeTab, setActiveTab] = useState<'devices' | 'disposables' | null>(null);
   const [hoveredTab, setHoveredTab] = useState<'devices' | 'disposables' | null>(null);
 
@@ -77,7 +82,7 @@ const CategoryNavigation = ({ selectedCategory, onCategoryChange }: CategoryNavi
               <Wrench className="h-5 w-5" />
               <div className="flex flex-col items-start">
                 <span>Medical Devices</span>
-                <span className="text-xs text-muted-foreground font-normal">{MEDICAL_DEVICES.reduce((acc, cat) => acc + cat.count, 0)} items</span>
+                <span className="text-xs text-muted-foreground font-normal">{MEDICAL_DEVICES.reduce((acc, cat) => acc + (categoryCounts[cat.name] || 0), 0)} items</span>
               </div>
               <ChevronDown className={cn(
                 "h-5 w-5 transition-transform duration-300",
@@ -115,10 +120,10 @@ const CategoryNavigation = ({ selectedCategory, onCategoryChange }: CategoryNavi
                           )}>
                             <Icon className="h-4 w-4 flex-shrink-0" />
                           </div>
-                          <span className="font-medium">{category.name}</span>
+                          <span className="font-medium">{displayCategory(category.name)}</span>
                         </div>
                         <span className="text-xs text-muted-foreground bg-background px-2 py-1 rounded-full">
-                          {category.count}
+                          {categoryCounts[category.name] || 0}
                         </span>
                       </button>
                     );
@@ -144,7 +149,7 @@ const CategoryNavigation = ({ selectedCategory, onCategoryChange }: CategoryNavi
               <Package className="h-5 w-5" />
               <div className="flex flex-col items-start">
                 <span>Medical Disposables</span>
-                <span className="text-xs text-muted-foreground font-normal">{MEDICAL_DISPOSABLES.reduce((acc, cat) => acc + cat.count, 0)} items</span>
+                <span className="text-xs text-muted-foreground font-normal">{MEDICAL_DISPOSABLES.reduce((acc, cat) => acc + (categoryCounts[cat.name] || 0), 0)} items</span>
               </div>
               <ChevronDown className={cn(
                 "h-5 w-5 transition-transform duration-300",
@@ -182,10 +187,10 @@ const CategoryNavigation = ({ selectedCategory, onCategoryChange }: CategoryNavi
                           )}>
                             <Icon className="h-4 w-4 flex-shrink-0" />
                           </div>
-                          <span className="font-medium">{category.name}</span>
+                          <span className="font-medium">{displayCategory(category.name)}</span>
                         </div>
                         <span className="text-xs text-muted-foreground bg-background px-2 py-1 rounded-full">
-                          {category.count}
+                          {categoryCounts[category.name] || 0}
                         </span>
                       </button>
                     );
@@ -202,7 +207,7 @@ const CategoryNavigation = ({ selectedCategory, onCategoryChange }: CategoryNavi
             <div className="flex items-center gap-3 text-sm">
               <span className="text-muted-foreground">Viewing:</span>
               <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-primary/20">
-                <span className="font-semibold text-primary">{selectedCategory}</span>
+                <span className="font-semibold text-primary">{displayCategory(selectedCategory)}</span>
                 <button
                   onClick={() => onCategoryChange('all')}
                   className="text-xs text-muted-foreground hover:text-primary transition-colors"

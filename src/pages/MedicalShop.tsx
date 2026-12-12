@@ -18,7 +18,7 @@ const MedicalShop = () => {
   const [sortBy, setSortBy] = useState("popularity");
   
   // Use the useProducts hook to get uniqueCategories
-  const { uniqueCategories } = useProducts();
+  const { uniqueCategories, categoryCounts } = useProducts();
   
   return (
     <CartProvider>
@@ -29,6 +29,7 @@ const MedicalShop = () => {
           <CategoryNavigation
             selectedCategory={category}
             onCategoryChange={setCategory}
+            categoryCounts={categoryCounts}
           />
           
           <ShopFilters

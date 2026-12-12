@@ -19,7 +19,7 @@ const ShopTab = () => {
   const { totalItems, setIsOpen } = useCart();
   
   // Fetch categories using the hook
-  const { uniqueCategories } = useProducts();
+  const { uniqueCategories, categoryCounts } = useProducts();
 
   return (
     <div className="w-full space-y-6">
@@ -40,6 +40,7 @@ const ShopTab = () => {
       <CategoryNavigation
         selectedCategory={category}
         onCategoryChange={setCategory}
+        categoryCounts={categoryCounts}
       />
       
       <ShopFilters

@@ -47,7 +47,7 @@ const ProductManagement = () => {
   const [sortBy, setSortBy] = useState("popularity");
   
   const { totalItems, setIsOpen } = useCart();
-  const { uniqueCategories } = useProducts();
+  const { uniqueCategories, categoryCounts } = useProducts();
 
   const { products, loading, handleSubmit, handleUpdate, handleDelete } = useProductManagement({
     selectedShop
@@ -115,6 +115,7 @@ const ProductManagement = () => {
             <CategoryNavigation
               selectedCategory={category}
               onCategoryChange={setCategory}
+        categoryCounts={categoryCounts}
             />
             
             <ShopFilters

@@ -1,6 +1,5 @@
+// Header-only import template; sample products and invented prices must never be imported.
 export const PRODUCT_CSV_TEMPLATE = `name,description,category,price,stock_quantity,manufacturer,sku,is_disposable,weight,tags
-"Example Product 1","Product description here","Diagnostic",29.99,100,"Your Company","SKU001",true,0.5,"diagnostic,medical"
-"Example Product 2","Another product description","Surgical",149.99,50,"Your Company","SKU002",false,1.2,"surgical,instruments"
 `;
 
 export const EQUIPMENT_CSV_TEMPLATE = `name,description,category,manufacturer,model,serial_number,sku,condition,status,location,price,lease_rate,quantity,specs,sales_option,pay_per_use_enabled,pay_per_use_price
@@ -12,6 +11,12 @@ export const PRODUCT_REQUIRED_FIELDS = ['name', 'price', 'stock_quantity'];
 export const EQUIPMENT_REQUIRED_FIELDS = ['name'];
 
 export const PRODUCT_CATEGORIES = [
+  'Wound Care Dressings',
+  'Wound Care Consumables',
+  'Surgical Disposables',
+  'Orthopedic & Trauma Support Disposables',
+  'Diagnostic Equipment',
+  'Disposables',
   'Diagnostic',
   'Surgical',
   'Respiratory',
