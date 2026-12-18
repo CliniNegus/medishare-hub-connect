@@ -21,11 +21,10 @@ const CompleteProfile = () => {
     return <Navigate to="/auth" replace />;
   }
 
-  // If profile is already completed, redirect to dashboard
+  if (userRoles.isAdmin && profile?.id === user.id && profile.role === 'admin') {
+    return <Navigate to="/admin" replace />;
+  }
   if (profile?.profile_completed) {
-    if (userRoles.isAdmin) {
-      return <Navigate to="/admin" replace />;
-    }
     return <Navigate to="/dashboard" replace />;
   }
 

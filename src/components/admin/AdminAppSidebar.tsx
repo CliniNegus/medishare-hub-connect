@@ -1,5 +1,6 @@
 import React from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 import { 
   Users, Package, Bell, Calendar, Settings, 
   FileText, BarChart2, Clock, DollarSign, LogOut, Home, 
@@ -32,7 +33,7 @@ interface AdminAppSidebarProps {
 
 export function AdminAppSidebar({ activeTab, setActiveTab }: AdminAppSidebarProps) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { signOut } = useAuth();
   const { state } = useSidebar();
   const [financeSubmenuOpen, setFinanceSubmenuOpen] = useState(false);
 
@@ -68,7 +69,7 @@ export function AdminAppSidebar({ activeTab, setActiveTab }: AdminAppSidebarProp
   const secondaryItems = [
     { id: 'settings', label: 'Settings', icon: Settings },
     { action: () => navigate('/dashboard'), label: 'User Dashboard', icon: Home },
-    { action: () => navigate('/'), label: 'Sign Out', icon: LogOut },
+    { action: () => void signOut(), label: 'Sign Out', icon: LogOut },
   ];
 
   const handleMenuClick = (item: any) => {

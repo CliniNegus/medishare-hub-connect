@@ -90,6 +90,13 @@ const AuthCallback = () => {
         localStorage.removeItem('pending_oauth_role');
         localStorage.removeItem('oauth_mode');
 
+        // A returning administrator must never acquire a pending signup role.
+        // SessionGate has already checked the matching administrator grant and MFA.
+        if (profile?.role === 'admin') {
+          navigate('/admin', { replace: true });
+          return;
+        }
+
         // Step 4: Set up account if needed (sync data, set role)
         updateStatus('setting_up_account');
         

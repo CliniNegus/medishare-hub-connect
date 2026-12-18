@@ -5,8 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { Eye, EyeOff, Mail, Lock, Shield, ArrowRight, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Mail, Lock, ArrowRight, Loader2 } from "lucide-react";
 import { useEmailVerification } from "@/hooks/useEmailVerification";
 import { useGoogleOAuth } from "@/hooks/useGoogleOAuth";
 import EmailVerificationAlert from "@/components/auth/EmailVerificationAlert";
@@ -31,9 +30,6 @@ const SignInForm: React.FC<SignInFormProps> = ({
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showMfaVerification, setShowMfaVerification] = useState(false);
-  const [mfaCode, setMfaCode] = useState('');
-  const [userId, setUserId] = useState<string | null>(null);
   const [showEmailVerificationAlert, setShowEmailVerificationAlert] = useState(false);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const { checkEmailVerified } = useEmailVerification();
@@ -70,85 +66,22 @@ const SignInForm: React.FC<SignInFormProps> = ({
       });
 
       if (error) {
-        if (error.message.includes('Email not confirmed')) {
-          onEmailNotConfirmed(email);
-        } else {
-          onError(error.message);
-        }
-        throw error;
+        if (error.code === 'email_not_confirmed') onEmailNotConfirmed(email);
+        else onError('Unable to sign in. Check your details and try again.');
+        return;
       }
       
-      if (!data.user) {
-        throw new Error('No user returned from authentication');
+      if (!data.session || !data.user?.email_confirmed_at) {
+        if (data.session) await supabase.auth.signOut({ scope: 'local' });
+        onEmailNotConfirmed(email);
+        return;
       }
-      
-      // Check if 2FA is enabled for this user
-      const { data: mfaData, error: mfaError } = await supabase
-        .from('user_mfa')
-        .select('enabled')
-        .eq('user_id', data.user.id)
-        .single();
-      
-      if (mfaError && mfaError.code !== 'PGRST116') {
-        throw mfaError;
-      }
-      
-      if (mfaData?.enabled) {
-        // Show 2FA verification
-        setUserId(data.user.id);
-        setShowMfaVerification(true);
-        
-        // Sign out until 2FA is verified
-        await supabase.auth.signOut();
-      } else {
-        // No 2FA, proceed with login
-        toast({
-          title: "Login successful",
-          description: "Welcome back!",
-        });
-        
-        onSuccess();
-      }
-    } catch (error: any) {
-      if (!error.message.includes('Email not confirmed')) {
-        toast({
-          title: "Login failed",
-          description: error.message,
-          variant: "destructive",
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyMfa = async () => {
-    if (!userId || mfaCode.length !== 6) return;
-    
-    try {
-      setLoading(true);
-      
-      // After verification, sign the user back in
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-      
-      if (error) throw error;
-      
-      toast({
-        title: "Login successful",
-        description: "Welcome back!",
-      });
-      
+      // The session boundary verifies the actual TOTP challenge before routing.
       onSuccess();
-    } catch (error: any) {
-      toast({
-        title: "Verification failed",
-        description: error.message,
-        variant: "destructive",
-      });
+    } catch {
+      onError('Unable to sign in. Check your details and try again.');
     } finally {
+      setPassword('');
       setLoading(false);
     }
   };
@@ -185,80 +118,14 @@ const SignInForm: React.FC<SignInFormProps> = ({
     );
   }
 
-  if (showMfaVerification) {
-    return (
-      <form onSubmit={(e) => { e.preventDefault(); handleVerifyMfa(); }}>
-        <CardContent className="space-y-8 pt-6 px-8">
-          <div className="text-center space-y-4">
-            <div className="w-20 h-20 bg-gradient-to-br from-red-50 to-red-100 rounded-full flex items-center justify-center mx-auto mb-6 ring-4 ring-red-50">
-              <Shield className="h-10 w-10 text-[#E02020]" />
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-2xl font-bold text-[#333333]">Two-Factor Authentication</h3>
-              <p className="text-sm text-gray-600">
-                Enter the 6-digit code from your authenticator app
-              </p>
-            </div>
-          </div>
-          
-          <div className="flex justify-center">
-            <InputOTP 
-              value={mfaCode} 
-              onChange={setMfaCode} 
-              maxLength={6}
-              render={({ slots }) => (
-                <InputOTPGroup className="gap-3">
-                  {slots.map((slot, index) => (
-                    <InputOTPSlot 
-                      key={index} 
-                      {...slot} 
-                      index={index}
-                      className="w-14 h-14 text-xl font-bold border-2 border-gray-200 focus:border-[#E02020] rounded-xl transition-all duration-200 hover:border-gray-300"
-                    />
-                  ))}
-                </InputOTPGroup>
-              )}
-            />
-          </div>
-          
-          <div className="flex flex-col space-y-3">
-            <Button 
-              type="submit" 
-              disabled={mfaCode.length !== 6 || loading}
-              className="w-full h-14 bg-gradient-to-r from-[#E02020] to-[#c01010] hover:from-[#c01010] hover:to-[#a00808] text-white font-bold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
-            >
-              {loading ? (
-                <div className="flex items-center space-x-3">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Verifying...</span>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-2">
-                  <span>Verify Code</span>
-                  <ArrowRight className="h-5 w-5" />
-                </div>
-              )}
-            </Button>
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={() => setShowMfaVerification(false)}
-              disabled={loading}
-              className="w-full h-12 border-2 border-gray-200 hover:bg-gray-50 rounded-xl transition-all duration-200 font-semibold"
-            >
-              Back to Login
-            </Button>
-          </div>
-        </CardContent>
-      </form>
-    );
-  }
-
   const isAnyLoading = loading || googleLoading;
 
   return (
     <form onSubmit={handleSignIn} className="space-y-0">
       <CardContent className="space-y-6 pt-6 px-8">
+        <p className="text-sm text-muted-foreground text-center">
+          Administrators use an authenticator app to verify sign-in.
+        </p>
         {/* Google Sign In Button */}
         <Button
           type="button"

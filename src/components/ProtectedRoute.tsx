@@ -53,7 +53,10 @@ const ProtectedRoute = ({
     // Check if profile is complete
     const profileComplete = profile?.onboarding_completed || profile?.profile_completed;
     
-    if (!profileComplete) {
+    // SessionGate verifies the administrator and their authenticator before routes mount.
+    const verifiedAdmin = profile?.id === user.id && profile.role === 'admin' &&
+      userRoles.isAdmin && userRoles.primaryRole === 'admin';
+    if (!profileComplete && !verifiedAdmin) {
       // Check if user has manufacturer role - redirect to manufacturer onboarding
       if (userRoles.primaryRole === 'manufacturer') {
         return <Navigate to="/manufacturer/onboarding" replace />;

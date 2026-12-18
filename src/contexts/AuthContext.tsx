@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/use-toast";
 export type AppRole = 'admin' | 'manufacturer' | 'hospital' | 'investor';
 
 interface UserRolesState {
+  owner?: string;
   roles: AppRole[];
   primaryRole: AppRole | null;
   isAdmin: boolean;
@@ -144,6 +145,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const primaryRole = rolePriority.find(r => roles.includes(r)) || null;
 
       setUserRoles({
+        owner: userId,
         roles,
         primaryRole,
         isAdmin,
@@ -167,7 +169,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setProfile(null);
           setUserRoles({ roles: [], primaryRole: null, isAdmin: false });
           setLoading(false);
-        } else if (event === 'SIGNED_IN' && newSession?.user) {
+        } else if ((event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY') && newSession?.user) {
+          setLoading(true);
           // Use setTimeout to defer async operations and avoid deadlock
           setTimeout(async () => {
             if (!isMounted) return;
@@ -269,6 +272,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // Update user role - adds role to user_roles table
   const updateUserRole = async (role: AppRole) => {
     if (!user) return;
+    if (role === 'admin' || userRoles.isAdmin || profile?.role === 'admin') {
+      throw new Error('Administrator membership requires a separate review.');
+    }
     
     try {
       // Insert the role into user_roles table
@@ -324,7 +330,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setUserRoles({ roles: [], primaryRole: null, isAdmin: false });
       
       // Sign out from Supabase with proper scope
-      await supabase.auth.signOut({ scope: 'global' });
+      const { error } = await supabase.auth.signOut({ scope: 'global' });
+      if (error) {
+        await supabase.auth.signOut({ scope: 'local' });
+        throw error;
+      }
       
       // Clear any cached auth data
       localStorage.removeItem('supabase.auth.token');
