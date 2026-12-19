@@ -13,7 +13,6 @@ import DeletionRequestsManagement from './deletion-requests/DeletionRequestsMana
 import { ManufacturerApprovals } from './manufacturer-approvals';
 import { AccountTypeRequestsManagement } from './account-type-requests';
 import { EnhancedSupportRequestsPanel } from './support/EnhancedSupportRequestsPanel';
-import { useEquipmentData } from './hooks/useEquipmentData';
 
 interface TabContentProps {
   activeTab: string;
@@ -35,18 +34,16 @@ interface TabContentProps {
 const TabContent: React.FC<TabContentProps> = ({
   activeTab,
   stats,
-  recentEquipment: initialEquipment,
+  recentEquipment,
   maintenanceSchedule,
   recentTransactions,
 }) => {
-  const { equipment } = useEquipmentData(activeTab, initialEquipment);
-
   switch (activeTab) {
     case 'overview':
       return (
         <OverviewTabContent 
           stats={stats}
-          recentEquipment={equipment}
+          recentEquipment={recentEquipment}
           maintenanceSchedule={maintenanceSchedule}
           recentTransactions={recentTransactions}
         />
